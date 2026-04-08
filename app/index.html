@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII CAM</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --panel: #111111;
+    --border: #222222;
+    --accent: #00ff88;
+    --accent2: #ff3366;
+    --accent3: #ffcc00;
+    --text: #e0e0e0;
+    --muted: #555;
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-display: 'Bebas Neue', sans-serif;
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    overflow: hidden;
+  }
+
+  #app {
+    display: grid;
+    grid-template-rows: 48px 1fr 60px;
+    grid-template-columns: 1fr 220px;
+    width: 100vw; height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    gap: 16px;
+    position: relative;
+  }
+  header .logo {
+    font-family: var(--font-display);
+    font-size: 26px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    line-height: 1;
+  }
+  header .logo span { color: var(--accent2); }
+  header .tagline {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  header .fps-badge {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    min-width: 60px;
+    text-align: right;
+  }
+  .scanline-header {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4;
+  }
+
+  /* MAIN CANVAS AREA */
+  #canvas-wrap {
+    position: relative;
+    overflow: hidden;
+    background: #000;
+  }
+  #ascii-out {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #overlay-msg {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    pointer-events: none;
+  }
+  #overlay-msg .big {
+    font-family: var(--font-display);
+    font-size: 48px;
+    letter-spacing: 6px;
+    color: var(--accent);
+    opacity: 0.15;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:0.12} 50%{opacity:0.25} }
+  #overlay-msg .small {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+  }
+
+  /* CRT scanlines overlay */
+  #canvas-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.12) 2px,
+      rgba(0,0,0,0.12) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* SIDEBAR */
+  #sidebar {
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    overflow-y: auto;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  #sidebar::-webkit-scrollbar { width: 4px; }
+  #sidebar::-webkit-scrollbar-track { background: transparent; }
+  #sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .section-title {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .ctrl-val {
+    font-size: 11px;
+    color: var(--accent);
+    min-width: 28px;
+    text-align: right;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    margin: 4px 0 10px;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+  .charset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .charset-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    padding: 6px 4px;
+    cursor: pointer;
+    border-radius: 3px;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .charset-btn:hover { border-color: var(--accent); color: var(--text); }
+  .charset-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,0.06); }
+
+  .color-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .color-btn {
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 9px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .color-btn:hover, .color-btn.active { border-color: var(--accent); transform: scale(1.05); }
+
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .toggle-label { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+  .toggle {
+    position: relative; width: 32px; height: 18px;
+    cursor: pointer;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: var(--border);
+    border-radius: 9px;
+    transition: background 0.2s;
+  }
+  .toggle input:checked ~ .toggle-track { background: var(--accent); }
+  .toggle-thumb {
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 12px; height: 12px;
+    background: var(--bg);
+    border-radius: 50%;
+    transition: left 0.2s;
+  }
+  .toggle input:checked ~ .toggle-thumb { left: 17px; }
+
+  /* ACTION BUTTONS */
+  .action-btn {
+    width: 100%;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    padding: 9px 12px;
+    cursor: pointer;
+    border-radius: 3px;
+    text-align: left;
+    transition: all 0.15s;
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .action-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,0.04); }
+  .action-btn.primary { border-color: var(--accent); color: var(--accent); }
+  .action-btn.primary:hover { background: rgba(0,255,136,0.1); }
+  .action-btn.danger { border-color: var(--accent2); color: var(--accent2); }
+  .action-btn.danger:hover { background: rgba(255,51,102,0.08); }
+  .action-btn.recording { border-color: var(--accent2); color: var(--accent2); background: rgba(255,51,102,0.1); animation: recpulse 1s ease-in-out infinite; }
+  @keyframes recpulse { 0%,100%{opacity:1} 50%{opacity:0.55} }
+  .action-btn .btn-icon { font-size: 14px; }
+  #rec-timer { font-size: 11px; color: var(--accent2); letter-spacing: 2px; display: none; text-align: center; margin-top: 2px; }
+  #rec-timer.active { display: block; }
+
+  /* FOOTER */
+  footer {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    gap: 24px;
+  }
+  .stat { font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+  .stat span { color: var(--accent3); }
+
+  video, canvas { display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a href="../" style="font-size:11px;color:var(--muted);letter-spacing:2px;text-decoration:none;border:1px solid var(--border);padding:4px 10px;border-radius:3px;transition:all 0.15s" onmouseover="this.style.color='var(--accent)';this.style.borderColor='var(--accent)'" onmouseout="this.style.color='var(--muted)';this.style.borderColor='var(--border)'">← HOME</a>
+    <div class="logo">ASCII<span>CAM</span></div>
+    <div class="tagline">// real-time ascii renderer</div>
+    <div class="fps-badge" id="fpsBadge">-- FPS</div>
+    <div class="scanline-header"></div>
+  </header>
+
+  <div id="canvas-wrap">
+    <div id="overlay-msg">
+      <div class="big">NO SIGNAL</div>
+      <div class="small">// click start camera to begin</div>
+    </div>
+    <canvas id="ascii-out"></canvas>
+  </div>
+
+  <div id="sidebar">
+    <!-- CAMERA -->
+    <div>
+      <div class="section-title">Camera</div>
+      <button class="action-btn primary" id="startBtn" onclick="startCam()">
+        <span class="btn-icon">▶</span> START CAMERA
+      </button>
+      <button class="action-btn danger" id="stopBtn" onclick="stopCam()" style="display:none">
+        <span class="btn-icon">■</span> STOP CAMERA
+      </button>
+    </div>
+
+    <!-- RESOLUTION -->
+    <div>
+      <div class="section-title">Resolution</div>
+      <div class="ctrl-row">
+        <span class="ctrl-label">COLUMNS</span>
+        <span class="ctrl-val" id="colsVal">120</span>
+      </div>
+      <input type="range" id="colsSlider" min="40" max="240" value="120" step="10" oninput="onColsChange()">
+      <div class="ctrl-row">
+        <span class="ctrl-label">FONT SIZE</span>
+        <span class="ctrl-val" id="fontVal">7px</span>
+      </div>
+      <input type="range" id="fontSlider" min="4" max="14" value="7" step="1" oninput="onFontChange()">
+    </div>
+
+    <!-- CHARSET -->
+    <div>
+      <div class="section-title">Character Set</div>
+      <div class="charset-grid" id="charsetGrid"></div>
+    </div>
+
+    <!-- COLOR MODE -->
+    <div>
+      <div class="section-title">Color Mode</div>
+      <div class="color-grid" id="colorGrid"></div>
+    </div>
+
+    <!-- FX -->
+    <div>
+      <div class="section-title">Effects</div>
+      <div class="toggle-row">
+        <span class="toggle-label">MIRROR</span>
+        <label class="toggle"><input type="checkbox" id="mirrorChk" checked><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">INVERT</span>
+        <label class="toggle"><input type="checkbox" id="invertChk"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">EDGE MODE</span>
+        <label class="toggle"><input type="checkbox" id="edgeChk"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">SCANLINES</span>
+        <label class="toggle"><input type="checkbox" id="scanlinesChk" checked><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      </div>
+      <div class="ctrl-row" style="margin-top:8px">
+        <span class="ctrl-label">BRIGHTNESS</span>
+        <span class="ctrl-val" id="brightVal">0</span>
+      </div>
+      <input type="range" id="brightSlider" min="-80" max="80" value="0" step="5" oninput="document.getElementById('brightVal').textContent=this.value">
+      <div class="ctrl-row">
+        <span class="ctrl-label">CONTRAST</span>
+        <span class="ctrl-val" id="contrastVal">1.0</span>
+      </div>
+      <input type="range" id="contrastSlider" min="0.5" max="3.0" value="1.0" step="0.1" oninput="document.getElementById('contrastVal').textContent=parseFloat(this.value).toFixed(1)">
+    </div>
+
+    <!-- EXPORT -->
+    <div>
+      <div class="section-title">Export</div>
+      <button class="action-btn" id="recBtn" onclick="toggleRecord()"><span class="btn-icon">⏺</span> RECORD VIDEO</button>
+      <div id="rec-timer">⏺ 00:00</div>
+      <button class="action-btn" onclick="saveSnapshot()"><span class="btn-icon">◈</span> SAVE PNG</button>
+      <button class="action-btn" onclick="saveText()"><span class="btn-icon">◇</span> SAVE TXT</button>
+      <button class="action-btn" onclick="copyText()"><span class="btn-icon">◻</span> COPY ASCII</button>
+    </div>
+  </div>
+
+  <footer>
+    <div class="stat">COLS <span id="statCols">—</span></div>
+    <div class="stat">ROWS <span id="statRows">—</span></div>
+    <div class="stat">CHARS <span id="statChars">—</span></div>
+    <div class="stat">MODE <span id="statMode">—</span></div>
+    <div class="stat" style="margin-left:auto">ASCII CAM v1.0 // day 23</div>
+  </footer>
+</div>
+
+<video id="vid" autoplay playsinline muted></video>
+<canvas id="cv"></canvas>
+<canvas id="recCv"></canvas>
+
+<script>
+const CHARSETS = [
+  { name: "CLASSIC",  chars: " .,:;i1tfLCG08@#" },
+  { name: "DENSE",    chars: " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$" },
+  { name: "BLOCKS",   chars: " ░▒▓█" },
+  { name: "MINIMAL",  chars: " .:█" },
+  { name: "BINARY",   chars: " 01" },
+  { name: "BRAILLE",  chars: " ⠁⠃⠇⡇⣇⣧⣷⣿" },
+  { name: "HEX",      chars: " 0123456789ABCDEF" },
+  { name: "SYMBOLS",  chars: " +-*/=~<>|^&%$#@!" },
+];
+const COLOR_MODES = [
+  { name: "GREEN",   fn: (r,g,b,l) => `hsl(140,100%,${Math.round(l/255*55+5)}%)` },
+  { name: "AMBER",   fn: (r,g,b,l) => `hsl(40,100%,${Math.round(l/255*55+5)}%)` },
+  { name: "BLUE",    fn: (r,g,b,l) => `hsl(210,100%,${Math.round(l/255*55+10)}%)` },
+  { name: "RED",     fn: (r,g,b,l) => `hsl(0,100%,${Math.round(l/255*55+5)}%)` },
+  { name: "WHITE",   fn: (r,g,b,l) => `hsl(0,0%,${Math.round(l/255*90+10)}%)` },
+  { name: "FULL",    fn: (r,g,b,l) => `rgb(${r},${g},${b})` },
+];
+
+let charset = CHARSETS[0].chars;
+let colorFn = COLOR_MODES[0].fn;
+let densityOverride = 120;
+let fontOverride = 0;
+let cols = 120, fontPx = 7;
+let stream = null, rafId = null;
+let lastT = 0, frameCount = 0, fpsTimer = 0, currentFps = 0;
+let lastFrameData = null;
+const CHAR_RATIO = 0.55;
+
+// Recording state
+let mediaRecorder = null;
+let recChunks = [];
+let recStartTime = 0;
+let recTimerInterval = null;
+let audioStream = null;
+const recCv = document.getElementById('recCv');
+const recCtx = recCv.getContext('2d');
+
+function computeAutoFit() {
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  if(!W || !H) return;
+  if(fontOverride > 0) {
+    fontPx = fontOverride;
+    cols = Math.floor(W / (fontPx * CHAR_RATIO));
+  } else {
+    cols = densityOverride;
+    fontPx = Math.floor(W / (cols * CHAR_RATIO));
+    fontPx = Math.max(4, Math.min(fontPx, 20));
+    cols = Math.floor(W / (fontPx * CHAR_RATIO));
+  }
+  out.style.fontSize = undefined;
+  // out is now a canvas — font is set per-draw in paintToCanvas
+  document.getElementById('colsVal').textContent = cols;
+  document.getElementById('fontVal').textContent = fontPx + 'px';
+}
+
+const vid = document.getElementById('vid');
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d', { willReadFrequently: true });
+const out = document.getElementById('ascii-out');
+const outCtx = out.getContext('2d');
+const overlay = document.getElementById('overlay-msg');
+
+// cached dims to avoid resizing canvas every frame
+let lastOutW = 0, lastOutH = 0, lastRows = 0;
+
+// Build charset buttons
+const cGrid = document.getElementById('charsetGrid');
+CHARSETS.forEach((cs, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'charset-btn' + (i===0?' active':'');
+  btn.textContent = cs.name;
+  btn.onclick = () => {
+    charset = cs.chars;
+    document.querySelectorAll('.charset-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+  cGrid.appendChild(btn);
+});
+
+// Build color buttons
+const colorGrid = document.getElementById('colorGrid');
+COLOR_MODES.forEach((cm, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'color-btn' + (i===0?' active':'');
+  const hues = ['#00ff88','#ffaa00','#4488ff','#ff4444','#dddddd','linear-gradient(135deg,#f00,#0f0,#00f)'];
+  btn.style.background = hues[i].startsWith('l') ? hues[i] : hues[i]+'22';
+  btn.style.color = hues[i].startsWith('l') ? '#fff' : hues[i];
+  btn.style.borderColor = hues[i].startsWith('l') ? '#555' : hues[i]+'66';
+  btn.textContent = cm.name;
+  btn.onclick = () => {
+    colorFn = cm.fn;
+    document.querySelectorAll('.color-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('statMode').textContent = cm.name;
+  };
+  colorGrid.appendChild(btn);
+});
+document.getElementById('statMode').textContent = 'GREEN';
+
+function onColsChange() {
+  densityOverride = parseInt(document.getElementById('colsSlider').value);
+  fontOverride = 0;
+  computeAutoFit();
+}
+function onFontChange() {
+  fontOverride = parseInt(document.getElementById('fontSlider').value);
+  computeAutoFit();
+}
+
+document.getElementById('scanlinesChk').onchange = function() {
+  document.getElementById('canvas-wrap').style.setProperty('--scanlines-display', this.checked ? 'block' : 'none');
+  const wrap = document.getElementById('canvas-wrap');
+  if(this.checked) wrap.classList.remove('no-scanlines');
+  else wrap.classList.add('no-scanlines');
+};
+
+// Inject no-scanlines rule
+const style = document.createElement('style');
+style.textContent = '#canvas-wrap.no-scanlines::after { display: none; }';
+document.head.appendChild(style);
+
+async function startCam() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } });
+    // Request mic separately so camera works even if mic is denied
+    try {
+      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch(e) {
+      audioStream = null;
+    }
+    vid.srcObject = stream;
+    vid.onloadedmetadata = () => {
+      vid.play();
+      overlay.style.display = 'none';
+      document.getElementById('startBtn').style.display = 'none';
+      document.getElementById('stopBtn').style.display = '';
+      computeAutoFit();
+      render();
+    };
+  } catch(e) {
+    overlay.querySelector('.big').textContent = 'ACCESS DENIED';
+    overlay.querySelector('.small').textContent = '// camera permission required';
+  }
+}
+
+// Re-fit on window resize
+window.addEventListener('resize', () => { computeAutoFit(); });
+
+function stopCam() {
+  if(mediaRecorder && mediaRecorder.state === 'recording') stopRecord();
+  if(stream) stream.getTracks().forEach(t => t.stop());
+  if(audioStream) { audioStream.getTracks().forEach(t => t.stop()); audioStream = null; }
+  stream = null;
+  if(rafId) cancelAnimationFrame(rafId);
+  out.textContent = '';
+  overlay.querySelector('.big').textContent = 'NO SIGNAL';
+  overlay.querySelector('.small').textContent = '// click start camera to begin';
+  overlay.style.display = 'flex';
+  document.getElementById('startBtn').style.display = '';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('fpsBadge').textContent = '-- FPS';
+}
+
+function sobelEdge(data, w, h) {
+  const out = new Uint8Array(w * h);
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++) {
+    const i=(y*w+x)*4;
+    const tl=data[((y-1)*w+(x-1))*4], tc=data[((y-1)*w+x)*4], tr=data[((y-1)*w+(x+1))*4];
+    const ml=data[(y*w+(x-1))*4], mr=data[(y*w+(x+1))*4];
+    const bl=data[((y+1)*w+(x-1))*4], bc=data[((y+1)*w+x)*4], br=data[((y+1)*w+(x+1))*4];
+    const gx = -tl - 2*ml - bl + tr + 2*mr + br;
+    const gy = -tl - 2*tc - tr + bl + 2*bc + br;
+    out[y*w+x] = Math.min(255, Math.sqrt(gx*gx+gy*gy));
+  }
+  return out;
+}
+
+function frameToAscii(imageData, w, h) {
+  const { data } = imageData;
+  const invert = document.getElementById('invertChk').checked;
+  const edgeMode = document.getElementById('edgeChk').checked;
+  const brightness = parseInt(document.getElementById('brightSlider').value);
+  const contrast = parseFloat(document.getElementById('contrastSlider').value);
+  const clen = charset.length - 1;
+
+  let edgeData = null;
+  if(edgeMode) edgeData = sobelEdge(data, w, h);
+
+  const spans = [];
+  let lastColor = null;
+  let buf = '';
+
+  for(let y=0;y<h;y++) {
+    for(let x=0;x<w;x++) {
+      const i=(y*w+x)*4;
+      let r=data[i], g=data[i+1], b=data[i+2];
+      let lum = 0.299*r + 0.587*g + 0.114*b;
+
+      // brightness + contrast
+      lum = (lum - 128) * contrast + 128 + brightness;
+      lum = Math.max(0, Math.min(255, lum));
+
+      if(invert) lum = 255 - lum;
+
+      let ci;
+      if(edgeMode && edgeData) {
+        const e = edgeData[y*w+x];
+        ci = e > 30 ? Math.round((e/255)*clen) : 0;
+      } else {
+        ci = Math.round((lum/255)*clen);
+      }
+      const ch = charset[ci];
+      const color = colorFn(r,g,b,lum);
+
+      if(color !== lastColor) {
+        if(buf.length && lastColor) spans.push({color:lastColor, text:buf});
+        buf = ch; lastColor = color;
+      } else {
+        buf += ch;
+      }
+    }
+    buf += '\n';
+  }
+  if(buf && lastColor) spans.push({color:lastColor, text:buf});
+  return spans;
+}
+
+function paintToCanvas(targetCtx, targetCv, spans, c, r, fw, fh) {
+  const W = Math.round(c * fw);
+  const H = Math.round(r * fh);
+  if(targetCv.width !== W || targetCv.height !== H) {
+    targetCv.width = W;
+    targetCv.height = H;
+  }
+  targetCtx.fillStyle = '#000';
+  targetCtx.fillRect(0, 0, W, H);
+  targetCtx.font = `${fontPx}px 'Share Tech Mono', monospace`;
+  targetCtx.textBaseline = 'top';
+  let col = 0, row = 0;
+  for(const s of spans) {
+    targetCtx.fillStyle = s.color;
+    for(const ch of s.text) {
+      if(ch === '\n') { col = 0; row++; continue; }
+      targetCtx.fillText(ch, col * fw, row * fh);
+      col++;
+    }
+  }
+}
+
+let statsThrottle = 0;
+
+function render(ts=0) {
+  rafId = requestAnimationFrame(render);
+  if(!vid.videoWidth || !vid.videoHeight) return;
+
+  const wrap = document.getElementById('canvas-wrap');
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  const rows = Math.max(1, Math.floor(H / fontPx));
+  const fw = fontPx * CHAR_RATIO;
+  const fh = fontPx;
+
+  const mirror = document.getElementById('mirrorChk').checked;
+
+  // Only resize sample canvas when dims change
+  if(cv.width !== cols || cv.height !== rows) {
+    cv.width = cols; cv.height = rows;
+  }
+  ctx.save();
+  if(mirror) { ctx.translate(cols, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(vid, 0, 0, cols, rows);
+  ctx.restore();
+
+  const imgData = ctx.getImageData(0, 0, cols, rows);
+  lastFrameData = { imgData, cols, rows };
+
+  const spans = frameToAscii(imgData, cols, rows);
+
+  // Draw directly to display canvas — zero DOM thrash
+  paintToCanvas(outCtx, out, spans, cols, rows, fw, fh);
+
+  // Paint recording canvas if active
+  if(mediaRecorder && mediaRecorder.state === 'recording') {
+    paintToCanvas(recCtx, recCv, spans, cols, rows, fw, fh);
+  }
+
+  // Throttle stats to every 10 frames
+  frameCount++;
+  statsThrottle++;
+  if(statsThrottle >= 10) {
+    statsThrottle = 0;
+    document.getElementById('statCols').textContent = cols;
+    document.getElementById('statRows').textContent = rows;
+    document.getElementById('statChars').textContent = (cols*rows).toLocaleString();
+  }
+
+  // FPS counter
+  if(ts - fpsTimer >= 500) {
+    currentFps = Math.round(frameCount * 1000 / (ts - fpsTimer));
+    document.getElementById('fpsBadge').textContent = currentFps + ' FPS';
+    frameCount = 0; fpsTimer = ts;
+  }
+}
+
+function saveSnapshot() {
+  if(!lastFrameData) return;
+  const a = document.createElement('a');
+  a.download = `ascii-cam-${Date.now()}.png`;
+  a.href = out.toDataURL('image/png');
+  a.click();
+}
+
+function toggleRecord() {
+  if(!stream) { alert('Start camera first'); return; }
+  if(mediaRecorder && mediaRecorder.state === 'recording') {
+    stopRecord();
+  } else {
+    startRecord();
+  }
+}
+
+function startRecord() {
+  recChunks = [];
+  const wrap = document.getElementById('canvas-wrap');
+  const fw = fontPx * CHAR_RATIO;
+  const fh = fontPx;
+  recCv.width = Math.round(cols * fw);
+  recCv.height = Math.round(Math.floor(wrap.clientHeight / fh) * fh);
+
+  const canvasStream = recCv.captureStream(30);
+
+  // Add mic audio track if available
+  if(audioStream) {
+    audioStream.getAudioTracks().forEach(t => canvasStream.addTrack(t));
+  }
+
+  const mimeType = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4']
+    .find(m => MediaRecorder.isTypeSupported(m)) || '';
+  mediaRecorder = new MediaRecorder(canvasStream, mimeType ? { mimeType } : {});
+  mediaRecorder.ondataavailable = e => { if(e.data.size > 0) recChunks.push(e.data); };
+  mediaRecorder.onstop = downloadRecording;
+  mediaRecorder.start(100);
+
+  const btn = document.getElementById('recBtn');
+  btn.classList.add('recording');
+  btn.innerHTML = `<span class="btn-icon">■</span> STOP RECORDING${audioStream ? ' 🎙' : ''}`;
+
+  recStartTime = Date.now();
+  const timerEl = document.getElementById('rec-timer');
+  timerEl.classList.add('active');
+  recTimerInterval = setInterval(() => {
+    const s = Math.floor((Date.now() - recStartTime) / 1000);
+    const mm = String(Math.floor(s/60)).padStart(2,'0');
+    const ss = String(s%60).padStart(2,'0');
+    timerEl.textContent = `⏺ ${mm}:${ss}`;
+  }, 500);
+}
+
+function stopRecord() {
+  if(mediaRecorder) mediaRecorder.stop();
+  clearInterval(recTimerInterval);
+  const btn = document.getElementById('recBtn');
+  btn.classList.remove('recording');
+  btn.innerHTML = '<span class="btn-icon">⏺</span> RECORD VIDEO';
+  const timerEl = document.getElementById('rec-timer');
+  timerEl.classList.remove('active');
+  timerEl.textContent = '⏺ 00:00';
+}
+
+function downloadRecording() {
+  const mimeType = recChunks[0]?.type || 'video/webm';
+  const blob = new Blob(recChunks, { type: mimeType });
+  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+  const a = document.createElement('a');
+  a.download = `ascii-cam-${Date.now()}.${ext}`;
+  a.href = URL.createObjectURL(blob);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function saveSnapshot() {
+  if(!lastFrameData) return;
+  const { cols, rows } = lastFrameData;
+  const fontW = fontPx * 0.6, fontH = fontPx * 1.15;
+  const expCv = document.createElement('canvas');
+  expCv.width = Math.round(cols * fontW);
+  expCv.height = Math.round(rows * fontH);
+  const ec = expCv.getContext('2d');
+  ec.fillStyle = '#000';
+  ec.fillRect(0,0,expCv.width,expCv.height);
+  ec.font = `${fontPx}px 'Share Tech Mono', monospace`;
+  ec.textBaseline = 'top';
+
+  const spans = out.querySelectorAll('span');
+  let col=0, row=0;
+  spans.forEach(sp => {
+    const color = sp.style.color;
+    ec.fillStyle = color;
+    for(const ch of sp.textContent) {
+      if(ch==='\n') { col=0; row++; continue; }
+      ec.fillText(ch, col*fontW, row*fontH);
+      col++;
+    }
+  });
+
+  const a = document.createElement('a');
+  a.download = `ascii-cam-${Date.now()}.png`;
+  a.href = expCv.toDataURL('image/png');
+  a.click();
+}
+
+function getAsciiText() {
+  if(!lastFrameData) return '';
+  const { imgData, cols, rows } = lastFrameData;
+  const invert = document.getElementById('invertChk').checked;
+  const edgeMode = document.getElementById('edgeChk').checked;
+  const brightness = parseInt(document.getElementById('brightSlider').value);
+  const contrast = parseFloat(document.getElementById('contrastSlider').value);
+  const clen = charset.length - 1;
+  const { data } = imgData;
+  let edgeData = null;
+  if(edgeMode) edgeData = sobelEdge(data, cols, rows);
+  let text = '';
+  for(let y=0;y<rows;y++) {
+    for(let x=0;x<cols;x++) {
+      const i=(y*cols+x)*4;
+      let lum = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+      lum = Math.max(0, Math.min(255, (lum-128)*contrast+128+brightness));
+      if(invert) lum = 255-lum;
+      let ci;
+      if(edgeMode && edgeData) { const e=edgeData[y*cols+x]; ci=e>30?Math.round((e/255)*clen):0; }
+      else ci = Math.round((lum/255)*clen);
+      text += charset[ci];
+    }
+    text += '\n';
+  }
+  return text;
+}
+
+function saveText() {
+  const text = getAsciiText();
+  if(!text) return;
+  const a = document.createElement('a');
+  a.download = `ascii-cam-${Date.now()}.txt`;
+  a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
+  a.click();
+}
+
+function copyText() {
+  const text = getAsciiText();
+  if(!text) return;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target.closest('.action-btn');
+    const orig = btn.innerHTML;
+    btn.innerHTML = '<span class="btn-icon">✓</span> COPIED!';
+    setTimeout(() => btn.innerHTML = orig, 1500);
+  });
+}
+</script>
+</body>
+</html>
